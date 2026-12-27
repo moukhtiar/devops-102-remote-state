@@ -1,47 +1,80 @@
-# Protecting the main branch in Azure Repos
+# Remote state and a plan on every pull request
 
-A practice DevOps exercise (`DEVOPS-101`): stop broken infrastructure code from reaching `main`.
+A practice DevOps exercise (`DEVOPS-102`) using OpenTofu, Azure Storage, GitHub and Azure Pipelines. It follows `DEVOPS-101`, which covered branch protection in Azure Repos.
 
 ## Problem
-In the exercise scenario, broken Terraform code was pushed straight to `main` and the next deployment failed.
+OpenTofu state on one laptop can't be safely shared, and reviewers couldn't see what a change would do before approving it.
 
-## Solution
-- Branch policy on `main`: changes go through a pull request with 1 minimum reviewer (self-approval enabled for solo testing) and a required **Build validation** policy (`OpenTofu fmt & validate`, automatic trigger, 12-hour expiration).
-- Pipeline runs `tofu init -backend=false -input=false`, `tofu fmt -check -recursive -diff`, and `tofu validate` on pull requests.
-- OpenTofu is used in place of Terraform (accepted by the lead); no credentials are stored in the repo or pipeline YAML, and no Azure resources were deployed.
+## How it works
+```mermaid
+flowchart LR
+  PR[Pull request on GitHub] --> P[Azure Pipelines]
+  P --> F[Format check]
+  F --> V[Init and validate]
+  V --> L[Plan]
+  P -. workload identity federation .-> E[Microsoft Entra ID]
+  L -. state and lock .-> S[(Azure Storage)]
+```
 
-## Results
+| Area | Setup |
+|---|---|
+| State | Azure Storage, container `tfstate`, Entra ID authentication only |
+| Recovery | Blob versioning, 14-day soft delete for blobs and containers |
+| Sign-in | Workload identity federation, no client secret |
+| Pipeline | OpenTofu 1.9.0: `fmt -check`, `init`, `validate`, `plan`. No apply |
+| `main` | Pull request and pipeline check required, no force pushes or deletions |
+| Forks | Pull requests from forks are not built |
+| Tracking | Azure Boards, linked with `AB#<id>` |
+
+**Current scope:** `main.tf` configures the backend only and manages no resources, so a plan on `main` reports no changes. The plan diff below came from a temporary test PR that was closed without merging.
+
+## Permissions
+| Role | Scope |
+|---|---|
+| Storage Blob Data Contributor | `tfstate` container |
+| Reader | State resource group |
+
+Locking needs write access to the state container, so a PR run is not read-only with respect to state. Reader should move to a workload resource group once one exists.
+
+## State storage bootstrap
+The storage account is created with Azure CLI before `tofu init`, outside this configuration. The commands were run interactively and are not yet a script in this repo. To reuse this code, create your own storage, change the backend values in `main.tf`, and give your identity Storage Blob Data Contributor on the container.
+
+## Test results
 | Test | Outcome |
 |---|---|
-| Direct push to `main` | Rejected (`TF402455`), local branch reset to `origin/main` |
-| PR #1 (`feat/pr-terraform-checks` → `main`) | Added `azure-pipelines.yml` and `.terraform.lock.hcl`; run `#20261225.1` passed and merged |
-| PR #2 (`test/bad-fmt` → `main`) | Run `#20261225.2` failed in `Install OpenTofu` (exit code `2`, GitHub API rate limit on latest-release lookup — not a formatting test); pinned `--opentofu-version 1.9.0` (`ce51f1b6`), run `#20261225.3` passed and merged |
-| PR #3 (`test/bad-fmt-2` → `main`) | Unformatted `main.tf` failed required check (exit code `3`); after `tofu fmt` and push, check passed and merged (`7b1ad36a`) |
+| Badly formatted file (PR #3) | Format check failed (exit code `3`), merge blocked |
+| Plan on a PR (PR #4) | Reviewer could read `1 to add, 0 to change, 0 to destroy` |
+| Direct push to `main` | Rejected with `GH013` |
+| Plan while the state blob was leased | `Error acquiring the state lock` |
+
+The lock test used a manually held lease, not two competing runs.
 
 ## Evidence
+### Format check blocks the merge
+![Merge blocked](evidence/102-fmt-merge-blocked.png)
+![Format check log](evidence/102-fmt-check-log.png)
+![Required status check](evidence/102-required-check.png)
 
-### Direct push blocked (`TF402455`)
-![Direct push to main rejected](evidence/Push-rejected.png)
+### Plan on a pull request
+![Plan diff](evidence/102-pr-plan-diff.png)
 
-### Branch protection enabled on `main`
-![Main branch protected badge](evidence/main-protected.png)
+### Direct push rejected
+![Rejected push](evidence/102-push-rejected.png)
 
-### PR #1: Pipeline added and passed
-![PR 1 passed and merged](evidence/PR.png)
+### State lock
+![State lock error](evidence/102-state-lock.png)
 
-### PR #2: Installer rate-limit failure (`exit code 2`)
-![PR 2 failed at Install OpenTofu](evidence/failed%20PR.png)
-
-### PR #3: Formatting check failure (`exit code 3`)
-![Local tofu fmt -check exit code 3](evidence/error3-cli.png)
-![PR 3 blocked by required format check](evidence/error3-pipeline.png)
+### Storage and permissions
+![Storage settings](evidence/102-storage-settings.png)
+![Role assignments with IDs masked](evidence/102-role-assignments.png)
 
 ## What I learned
-- A failed check is only evidence if it fails for the reason being tested: PR #2 caught an OpenTofu installer rate-limit issue (exit code `2`), while PR #3 proved the actual `tofu fmt -check` gate (exit code `3`).
-- Pinning `--opentofu-version 1.9.0` eliminated the GitHub API latest-release lookup failure.
-- Azure Repos branch policies—not the YAML `pr:` block alone—are what enforce PR validation.
+- A failing check doesn't block a merge until it is set as required.
+- Owner doesn't by itself give access to blob data.
+- Even a plan takes a lock, which needs write access to state.
 
-## Cleanup & Limitations
-- No billable Azure resources were created. After lead acceptance, delete `devops-101-branch-protection` under **Project settings > Overview** if no longer needed.
-- Built on Azure DevOps; Azure Pipelines and branch policies do not execute automatically on GitHub.
-- Allowing requestors to approve their own PRs fits a solo lab, not team production enforcement.
+## Known limitations
+- The Publish Plan Output step also runs, and fails, when the plan is skipped.
+- The OpenTofu install script is downloaded without verification.
+- "Require branches to be up to date" is off.
+- Required approvals are 0 because this is a solo lab.
