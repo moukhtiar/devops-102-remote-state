@@ -14,13 +14,11 @@ terraform {
     container_name       = "tfstate"
     key                  = "devops-102.tfstate"
     use_azuread_auth     = true
+
+    tags = {
+      environment = "devops-102"
+      managed_by  = "opentofu"
+      pr_test     = "plan-diff-demo"
+    }
   }
-
-  tags = {
-    environment = "devops-102"
-    managed_by  = "opentofu"
-    pr_test     = "plan-diff-demo"
-  }
-
-
 }
