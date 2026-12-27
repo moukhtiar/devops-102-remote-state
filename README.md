@@ -68,7 +68,7 @@ The lock test used a manually held lease, not two competing runs.
 ![Storage settings](evidence/102-storage-settings.png)
 ![Role assignments with IDs masked](evidence/102-role-assignments.png)
 
-## What I learned
+## Key takeaways
 - A failing check doesn't block a merge until it is set as required.
 - Owner doesn't by itself give access to blob data.
 - Even a plan takes a lock, which needs write access to state.
