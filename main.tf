@@ -16,3 +16,7 @@ terraform {
     use_azuread_auth     = true
   }
 }
+resource "azurerm_resource_group" "bad_fmt" {
+name="rg-bad"
+location="uaenorth"
+}
