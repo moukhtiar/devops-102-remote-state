@@ -14,11 +14,21 @@ terraform {
     container_name       = "tfstate"
     key                  = "devops-102.tfstate"
     use_azuread_auth     = true
+  }
 
-    tags = {
-      environment = "devops-102"
-      managed_by  = "opentofu"
-      pr_test     = "plan-diff-demo"
-    }
+}
+
+provider "azurerm" {
+  features {}
+}
+
+resource "azurerm_resource_group" "demo" {
+  name     = "rg-devops102-pr-plan-demo"
+  location = "uaenorth"
+
+  tags = {
+    environment = "devops-102"
+    managed_by  = "opentofu"
+    pr_test     = "plan-diff-demo"
   }
 }
