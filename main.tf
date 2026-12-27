@@ -7,13 +7,12 @@ terraform {
       version = "~> 4.0"
     }
   }
-}
 
-provider "azurerm" {
-  features {}
-}
-
-resource "azurerm_resource_group" "lab" {
-  name     = "rg-devops101-branch-protection"
-  location = "uaenorth"
+  backend "azurerm" {
+    resource_group_name  = "rg-tofu-state-devops102"
+    storage_account_name = "sttofudevops1029335"
+    container_name       = "tfstate"
+    key                  = "devops-102.tfstate"
+    use_azuread_auth     = true
+  }
 }
