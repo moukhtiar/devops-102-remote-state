@@ -39,6 +39,19 @@ Locking needs write access to the state container, so a PR run is not read-only 
 ## State storage bootstrap
 The storage account is created with Azure CLI before `tofu init`, outside this configuration. The commands were run interactively and are not yet a script in this repo. To reuse this code, create your own storage, change the backend values in `main.tf`, and give your identity Storage Blob Data Contributor on the container.
 
+## Work tracking with Azure Boards
+The work was planned as one User Story with acceptance criteria and five child tasks:
+
+1. Migrate the DEVOPS-101 repo to GitHub and protect `main`
+2. Provision the Azure Storage state backend
+3. Configure the GitHub connection and workload identity federation
+4. Implement the PR pipeline (plan only, no apply)
+5. Link PRs and commits to the Story and capture evidence
+
+The Azure Boards GitHub app links PRs and commits to the Story through `AB#1`.
+
+![Closed User Story with linked PR and child tasks](evidence/102-boards-story.png)
+
 ## Test results
 | Test | Outcome |
 |---|---|
